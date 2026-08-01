@@ -1,0 +1,102 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile
+        run: python -m compileall -q src tests
+      - name: Unit tests and repository policy
+        env:
+          PYTHONPATH: src
+        run: python -m unittest discover -s tests -v
+      - name: Shell syntax
+        run: |
+          test -x install.sh
+          test -x uninstall.sh
+          test -x scripts/install-udev.sh
+          test -x scripts/uninstall-udev.sh
+          test -x scripts/remove-legacy-user-installation.sh
+          bash -n install.sh uninstall.sh scripts/install-udev.sh scripts/uninstall-udev.sh scripts/remove-legacy-user-installation.sh
+      - name: ShellCheck
+        run: shellcheck install.sh uninstall.sh scripts/install-udev.sh scripts/uninstall-udev.sh scripts/remove-legacy-user-installation.sh
+      - name: Verify udev rule
+        run: |
+          scripts/install-udev.sh --dry-run --product-id 1185 > "$RUNNER_TEMP/reinkpy.rules"
+          udevadm verify --resolve-names=never "$RUNNER_TEMP/reinkpy.rules"
+
+  integration:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Build and inspect wheel
+        run: |
+          python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/wheel" .
+          python - "$RUNNER_TEMP/wheel" <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import sys
+
+          wheels = list(Path(sys.argv[1]).glob("*.whl"))
+          assert len(wheels) == 1, wheels
+          with ZipFile(wheels[0]) as archive:
+              names = archive.namelist()
+          assert "reinkpy_epson_usb/backend.py" in names
+          legacy_import = "reinkpy" + "_et4800"
+          assert not any(legacy_import in name for name in names)
+          print(f"Clean wheel contents verified: {wheels[0].name}")
+          PY
+      - name: Installer and pinned API smoke test
+        run: |
+          export HOME="$RUNNER_TEMP/home"
+          export XDG_DATA_HOME="$RUNNER_TEMP/data"
+          export XDG_BIN_HOME="$RUNNER_TEMP/bin"
+          export XDG_CONFIG_HOME="$RUNNER_TEMP/config"
+          export XDG_STATE_HOME="$RUNNER_TEMP/state"
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/runtime"
+          mkdir -p "$HOME" "$XDG_RUNTIME_DIR"
+          chmod 700 "$HOME" "$XDG_RUNTIME_DIR"
+          mkdir -p "$XDG_DATA_HOME/reinkpy-et4800" "$XDG_DATA_HOME/applications" "$XDG_BIN_HOME"
+          printf '%s\n' 'reinkpy-et4800 managed directory v1' > "$XDG_DATA_HOME/reinkpy-et4800/.managed-by-reinkpy-et4800"
+          ln -s "$XDG_DATA_HOME/reinkpy-et4800/current/venv/bin/reinkpy-et4800" "$XDG_BIN_HOME/reinkpy-et4800"
+          printf '%s\n' 'X-ReInkPyET4800-Managed=true' > "$XDG_DATA_HOME/applications/reinkpy-et4800.desktop"
+          if ./install.sh; then
+            printf '%s\n' 'Installer unexpectedly accepted an active legacy installation' >&2
+            exit 1
+          fi
+          ./scripts/remove-legacy-user-installation.sh --dry-run
+          test -e "$XDG_DATA_HOME/reinkpy-et4800"
+          ./scripts/remove-legacy-user-installation.sh
+          test ! -e "$XDG_DATA_HOME/reinkpy-et4800"
+          test ! -e "$XDG_BIN_HOME/reinkpy-et4800"
+          test ! -e "$XDG_DATA_HOME/applications/reinkpy-et4800.desktop"
+          ./install.sh
+          "$XDG_BIN_HOME/reinkpy-epson-usb" --version
+          "$XDG_BIN_HOME/reinkpy-epson-usb" models --search ET-4800 | grep -Fx ET-4800
+          "$XDG_DATA_HOME/reinkpy-epson-usb/current/venv/bin/python" tests/upstream_smoke.py
+          ./uninstall.sh --purge
+          test ! -e "$XDG_DATA_HOME/reinkpy-epson-usb"
+          test ! -e "$XDG_CONFIG_HOME/reinkpy-epson-usb"
+          test ! -e "$XDG_STATE_HOME/reinkpy-epson-usb"

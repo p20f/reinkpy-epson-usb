@@ -1,0 +1,25 @@
+# Copy this file to:
+#   ~/.config/reinkpy-epson-usb/config.toml
+#
+# Epson USB vendor ID 04b8 is fixed by the launcher. Product ID and interface
+# are discovered automatically when the settings below are omitted.
+
+[usb]
+# Use exactly four hexadecimal digits. This narrows application discovery but
+# does not install a udev rule or prove that the model is safe to write.
+# product_id = "1185"
+
+# USB interface numbers are integers. Interface 1 is verified only for the
+# bundled ET-4800 profile (04b8:1185); do not assume it applies to other models.
+# interface = 1
+
+# Keep this disabled. Enabling it permits a manual model selection when the
+# printer reports a different model or cannot be identified automatically.
+# [safety]
+# allow_model_mismatch = false
+
+# Logs are temporary by default and are removed when the launcher closes
+# normally. Uncomment this section to preserve them in a private directory.
+# Logs may contain printer-identifying information.
+# [logging]
+# directory = "~/.local/state/reinkpy-epson-usb"
