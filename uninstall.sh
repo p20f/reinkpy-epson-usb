@@ -78,8 +78,10 @@ esac
     || die "unsafe or unavailable user runtime directory: $RUNTIME_DIR"
 runtime_mode="$(stat -c '%a' -- "$RUNTIME_DIR")" \
     || die "cannot read permissions for $RUNTIME_DIR"
-[[ "$runtime_mode" =~ ^[0-7]{3,4}$ ]] && (( (8#$runtime_mode & 8#077) == 0 )) \
-    || die "the runtime directory must be private (chmod 700): $RUNTIME_DIR"
+if [[ ! "$runtime_mode" =~ ^[0-7]{3,4}$ ]] \
+    || (( (8#$runtime_mode & 8#077) != 0 )); then
+    die "the runtime directory must be private (chmod 700): $RUNTIME_DIR"
+fi
 LOCK_FILE="$RUNTIME_DIR/$APP_NAME.lock"
 if [[ -e "$LOCK_FILE" || -L "$LOCK_FILE" ]]; then
     [[ -f "$LOCK_FILE" && ! -L "$LOCK_FILE" && -O "$LOCK_FILE" ]] \
@@ -90,10 +92,11 @@ chmod 0600 -- "$LOCK_FILE"
 flock -n 9 || die "another $APP_NAME installation or removal is already running"
 
 if [[ -e "$APP_DIR" || -L "$APP_DIR" ]]; then
-    [[ -d "$APP_DIR" && ! -L "$APP_DIR" ]] \
-        && [[ -f "$APP_MARKER" && ! -L "$APP_MARKER" ]] \
-        && [[ "$(<"$APP_MARKER")" == "$MARKER_VALUE" ]] \
-        || die "$APP_DIR is not a directory managed by this project"
+    if [[ ! -d "$APP_DIR" || -L "$APP_DIR" ]] \
+        || [[ ! -f "$APP_MARKER" || -L "$APP_MARKER" ]] \
+        || [[ "$(<"$APP_MARKER")" != "$MARKER_VALUE" ]]; then
+        die "$APP_DIR is not a directory managed by this project"
+    fi
 fi
 
 if [[ -L "$LAUNCHER" ]]; then
@@ -104,18 +107,20 @@ elif [[ -e "$LAUNCHER" ]]; then
 fi
 
 if [[ -e "$DESKTOP_FILE" || -L "$DESKTOP_FILE" ]]; then
-    [[ -f "$DESKTOP_FILE" && ! -L "$DESKTOP_FILE" ]] \
-        && grep -qx "$DESKTOP_MARKER" "$DESKTOP_FILE" \
-        || die "$DESKTOP_FILE does not belong to this project"
+    if [[ ! -f "$DESKTOP_FILE" || -L "$DESKTOP_FILE" ]] \
+        || ! grep -qx "$DESKTOP_MARKER" "$DESKTOP_FILE"; then
+        die "$DESKTOP_FILE does not belong to this project"
+    fi
 fi
 
 if ((purge == 1)); then
     for target in "$CONFIG_DIR" "$STATE_DIR"; do
         [[ -e "$target" || -L "$target" ]] || continue
-        [[ -d "$target" && ! -L "$target" ]] \
-            && [[ -f "$target/$MARKER_NAME" && ! -L "$target/$MARKER_NAME" ]] \
-            && [[ "$(<"$target/$MARKER_NAME")" == "$MARKER_VALUE" ]] \
-            || die "$target does not belong to this project"
+        if [[ ! -d "$target" || -L "$target" ]] \
+            || [[ ! -f "$target/$MARKER_NAME" || -L "$target/$MARKER_NAME" ]] \
+            || [[ "$(<"$target/$MARKER_NAME")" != "$MARKER_VALUE" ]]; then
+            die "$target does not belong to this project"
+        fi
     done
 fi
 

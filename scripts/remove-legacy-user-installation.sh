@@ -82,8 +82,10 @@ esac
     || die "unsafe or unavailable user runtime directory: $RUNTIME_DIR"
 runtime_mode="$(stat -c '%a' -- "$RUNTIME_DIR")" \
     || die "cannot read permissions for $RUNTIME_DIR"
-[[ "$runtime_mode" =~ ^[0-7]{3,4}$ ]] && (( (8#$runtime_mode & 8#077) == 0 )) \
-    || die "the runtime directory must be private (chmod 700): $RUNTIME_DIR"
+if [[ ! "$runtime_mode" =~ ^[0-7]{3,4}$ ]] \
+    || (( (8#$runtime_mode & 8#077) != 0 )); then
+    die "the runtime directory must be private (chmod 700): $RUNTIME_DIR"
+fi
 
 CURRENT_LOCK_FILE="$RUNTIME_DIR/$CURRENT_APP_NAME.lock"
 LEGACY_LOCK_FILE="$RUNTIME_DIR/$LEGACY_APP_NAME.lock"
@@ -101,10 +103,11 @@ chmod 0600 -- "$LEGACY_LOCK_FILE"
 flock -n 9 || die "the legacy installation is currently in use by another operation"
 
 if [[ -e "$APP_DIR" || -L "$APP_DIR" ]]; then
-    [[ -d "$APP_DIR" && ! -L "$APP_DIR" ]] \
-        && [[ -f "$APP_MARKER" && ! -L "$APP_MARKER" ]] \
-        && [[ "$(<"$APP_MARKER")" == "$LEGACY_MARKER_VALUE" ]] \
-        || die "$APP_DIR is not a strictly recognized legacy directory"
+    if [[ ! -d "$APP_DIR" || -L "$APP_DIR" ]] \
+        || [[ ! -f "$APP_MARKER" || -L "$APP_MARKER" ]] \
+        || [[ "$(<"$APP_MARKER")" != "$LEGACY_MARKER_VALUE" ]]; then
+        die "$APP_DIR is not a strictly recognized legacy directory"
+    fi
 fi
 
 if [[ -L "$LAUNCHER" ]]; then
@@ -115,19 +118,20 @@ elif [[ -e "$LAUNCHER" ]]; then
 fi
 
 if [[ -e "$DESKTOP_FILE" || -L "$DESKTOP_FILE" ]]; then
-    [[ -f "$DESKTOP_FILE" && ! -L "$DESKTOP_FILE" ]] \
-        && grep -qx "$LEGACY_DESKTOP_MARKER" "$DESKTOP_FILE" \
-        || die "$DESKTOP_FILE is not a recognized legacy desktop entry"
+    if [[ ! -f "$DESKTOP_FILE" || -L "$DESKTOP_FILE" ]] \
+        || ! grep -qx "$LEGACY_DESKTOP_MARKER" "$DESKTOP_FILE"; then
+        die "$DESKTOP_FILE is not a recognized legacy desktop entry"
+    fi
 fi
 
 if ((purge == 1)); then
     for target in "$CONFIG_DIR" "$STATE_DIR"; do
         [[ -e "$target" || -L "$target" ]] || continue
-        [[ -d "$target" && ! -L "$target" ]] \
-            && [[ -f "$target/$LEGACY_MARKER_NAME" ]] \
-            && [[ ! -L "$target/$LEGACY_MARKER_NAME" ]] \
-            && [[ "$(<"$target/$LEGACY_MARKER_NAME")" == "$LEGACY_MARKER_VALUE" ]] \
-            || die "$target is not a strictly recognized legacy directory"
+        if [[ ! -d "$target" || -L "$target" ]] \
+            || [[ ! -f "$target/$LEGACY_MARKER_NAME" || -L "$target/$LEGACY_MARKER_NAME" ]] \
+            || [[ "$(<"$target/$LEGACY_MARKER_NAME")" != "$LEGACY_MARKER_VALUE" ]]; then
+            die "$target is not a strictly recognized legacy directory"
+        fi
     done
 fi
 

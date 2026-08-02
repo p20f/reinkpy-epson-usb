@@ -101,8 +101,10 @@ esac
     || die "unsafe or unavailable user runtime directory: $RUNTIME_DIR"
 runtime_mode="$(stat -c '%a' -- "$RUNTIME_DIR")" \
     || die "cannot read permissions for $RUNTIME_DIR"
-[[ "$runtime_mode" =~ ^[0-7]{3,4}$ ]] && (( (8#$runtime_mode & 8#077) == 0 )) \
-    || die "the runtime directory must be private (chmod 700): $RUNTIME_DIR"
+if [[ ! "$runtime_mode" =~ ^[0-7]{3,4}$ ]] \
+    || (( (8#$runtime_mode & 8#077) != 0 )); then
+    die "the runtime directory must be private (chmod 700): $RUNTIME_DIR"
+fi
 LOCK_FILE="$RUNTIME_DIR/$APP_NAME.lock"
 if [[ -e "$LOCK_FILE" || -L "$LOCK_FILE" ]]; then
     [[ -f "$LOCK_FILE" && ! -L "$LOCK_FILE" && -O "$LOCK_FILE" ]] \
@@ -135,9 +137,10 @@ if [[ -L "$APP_DIR" ]]; then
 elif [[ -e "$APP_DIR" ]]; then
     [[ -d "$APP_DIR" && ! -L "$APP_DIR" ]] \
         || die "$APP_DIR is not a regular managed directory"
-    [[ -f "$APP_MARKER" && ! -L "$APP_MARKER" ]] \
-        && [[ "$(<"$APP_MARKER")" == "$MARKER_VALUE" ]] \
-        || die "$APP_DIR exists but is not owned by this project"
+    if [[ ! -f "$APP_MARKER" || -L "$APP_MARKER" ]] \
+        || [[ "$(<"$APP_MARKER")" != "$MARKER_VALUE" ]]; then
+        die "$APP_DIR exists but is not owned by this project"
+    fi
     chmod 0700 -- "$APP_DIR"
     chmod 0600 -- "$APP_MARKER"
 fi
@@ -156,16 +159,17 @@ if [[ -L "$LAUNCHER" ]]; then
         || die "$LAUNCHER belongs to another installation"
 fi
 if [[ -e "$DESKTOP_FILE" || -L "$DESKTOP_FILE" ]]; then
-    [[ -f "$DESKTOP_FILE" && ! -L "$DESKTOP_FILE" ]] \
-        && grep -qx "$DESKTOP_MARKER" "$DESKTOP_FILE" \
-        || die "$DESKTOP_FILE exists but is not managed by this project"
+    if [[ ! -f "$DESKTOP_FILE" || -L "$DESKTOP_FILE" ]] \
+        || ! grep -qx "$DESKTOP_MARKER" "$DESKTOP_FILE"; then
+        die "$DESKTOP_FILE exists but is not managed by this project"
+    fi
 fi
 if [[ -e "$CURRENT_LINK" && ! -L "$CURRENT_LINK" ]]; then
     die "$CURRENT_LINK exists but is not a symbolic link"
 fi
 
 case "$LAUNCHER" in
-    *'"'*|*'`'*|*'$'*|*'\'*|*'%'*)
+    *'"'*|*'`'*|*'$'*|*$'\\'*|*'%'*)
         die "the install path contains characters unsupported by desktop entries"
         ;;
 esac
