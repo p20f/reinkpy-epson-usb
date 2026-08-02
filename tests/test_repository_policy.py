@@ -17,6 +17,9 @@ class RepositoryPolicyTests(unittest.TestCase):
             ".py",
             ".rules",
             ".sh",
+            ".ps1",
+            ".psm1",
+            ".cmd",
             ".toml",
             ".txt",
             ".yml",
@@ -50,11 +53,11 @@ class RepositoryPolicyTests(unittest.TestCase):
             *ROOT.glob("*.sh"),
             *(ROOT / "scripts").rglob("*"),
             *(ROOT / "src").rglob("*"),
+            *(ROOT / "windows").rglob("*"),
         ]
         contents = self._read_files(executable_paths).casefold()
         forbidden_literals = (
             'mode="0666"',
-            "setfacl",
             "sudo pip",
             "usbguard allow",
             "systemctl stop cups",
@@ -63,6 +66,27 @@ class RepositoryPolicyTests(unittest.TestCase):
         for fragment in forbidden_literals:
             with self.subTest(fragment=fragment):
                 self.assertNotIn(fragment, contents)
+
+        wsl_helper = ROOT / "scripts" / "run-wsl.sh"
+        for path in executable_paths:
+            if (
+                not path.is_file()
+                or path == wsl_helper
+                or "__pycache__" in path.parts
+                or any(part.endswith(".egg-info") for part in path.parts)
+                or path.suffix not in {"", ".sh", ".py", ".ps1", ".psm1", ".cmd"}
+            ):
+                continue
+            with self.subTest(path=path.relative_to(ROOT)):
+                self.assertNotIn(
+                    "setfacl",
+                    path.read_text(encoding="utf-8").casefold(),
+                )
+
+        wsl_contents = wsl_helper.read_text(encoding="utf-8")
+        self.assertIn('[[ -c "$node" && ! -L "$node" ]]', wsl_contents)
+        self.assertIn('setfacl -m "u:$UID:rw" -- "$selected_node"', wsl_contents)
+        self.assertIn('setfacl --restore="$acl_backup"', wsl_contents)
 
     def test_old_identity_is_limited_to_strict_legacy_cleanup(self) -> None:
         legacy_distribution = "reinkpy" + "-et4800"
@@ -85,7 +109,17 @@ class RepositoryPolicyTests(unittest.TestCase):
                 part.endswith(".egg-info") for part in path.parts
             ):
                 continue
-            if path.suffix not in {".md", ".py", ".sh", ".toml", ".yml", ""}:
+            if path.suffix not in {
+                ".md",
+                ".py",
+                ".sh",
+                ".ps1",
+                ".psm1",
+                ".cmd",
+                ".toml",
+                ".yml",
+                "",
+            }:
                 continue
             contents = path.read_text(encoding="utf-8").casefold()
             relative = path.relative_to(ROOT)

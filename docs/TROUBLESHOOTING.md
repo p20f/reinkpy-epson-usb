@@ -6,6 +6,15 @@ Start with the read-only diagnostic command:
 reinkpy-epson-usb doctor
 ```
 
+On Windows, use the wrapper so USB attachment and cleanup are handled for you:
+
+```powershell
+.\windows\Run-ReInkPy.cmd -Action Doctor
+```
+
+For WSL setup, attachment, and persistent-sharing cleanup, see the
+[Windows guide](../windows/README.md).
+
 ## No Epson printer is detected
 
 - Power on the printer and connect it directly by USB.

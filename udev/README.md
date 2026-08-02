@@ -3,6 +3,10 @@
 `reinkpy-epson-usb` does not ship a static udev rule. In particular, it does
 not install a vendor-wide rule for Epson USB vendor ID `04b8`.
 
+These persistent rules are for direct Linux installations only. The supported
+Windows workflow uses a temporary ACL inside WSL2 and must not install a udev
+rule; see [the Windows guide](../windows/README.md).
+
 A vendor-wide rule would grant the active user raw USB access to every Epson
 device using that vendor ID, including devices and product families that were
 not selected for ReInkPy. Instead, the administrative scripts generate one

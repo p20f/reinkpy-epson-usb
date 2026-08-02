@@ -23,6 +23,13 @@ Before publishing:
    installation cannot remain active beside the generic launcher.
 9. Review the working tree for logs, printer serial numbers, EEPROM output,
    virtual environments, personal configuration, credentials, and local paths.
+10. Run `tests/windows/Run-Tests.ps1` under both Windows PowerShell 5.1 and
+    PowerShell 7, and parse every committed `.ps1` and `.psm1` file.
+11. Confirm the Windows helper still selects one exact live Epson `04b8`
+    device from `usbipd state` JSON, never uses force binding or broad detach,
+    and returns devices attached by the current run to Windows during cleanup.
+12. Keep the Windows/WSL transport marked as unverified on real hardware until
+    a documented printer test has completed through that transport.
 
 Do not commit generated files from `/etc/udev/rules.d`, even though normal
 product-scoped rules do not include a serial number. The scripts must generate
@@ -53,7 +60,8 @@ If you received an archive without a `.git` directory, initialize it:
 ```bash
 git init -b main
 git add .
-git update-index --chmod=+x install.sh uninstall.sh scripts/install-udev.sh scripts/uninstall-udev.sh
+git update-index --chmod=+x install.sh uninstall.sh scripts/install-udev.sh \
+  scripts/uninstall-udev.sh scripts/run-wsl.sh
 git commit -m "Initial portable Epson USB launcher"
 git remote add origin REPOSITORY_URL
 git push -u origin main
@@ -65,7 +73,7 @@ Every release should state:
 
 - the `reinkpy-epson-usb` version;
 - the pinned ReInkPy commit;
-- the tested Python and Linux distribution versions;
+- the tested Python, Linux distribution, Windows, WSL, and usbipd-win versions;
 - which printer profiles were hardware-tested;
 - any changes to discovery, interface selection, write safeguards, or udev rule
   generation;

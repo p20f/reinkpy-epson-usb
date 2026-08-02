@@ -20,6 +20,9 @@ Installs the application for the current user. It never installs system
 packages and never invokes sudo. Install exact USB permissions separately with:
 
     sudo ./scripts/install-udev.sh
+
+When running through the Windows WSL helper, USB access is temporary and no
+persistent udev rule is required.
 EOF
 }
 
@@ -43,6 +46,11 @@ fi
 
 [[ "$(uname -s)" == "Linux" ]] || die "this installer supports Linux only"
 ((EUID != 0)) || die "run this script as a regular user, without sudo"
+is_wsl=0
+if [[ -r /proc/sys/kernel/osrelease ]] \
+    && grep -qiE '(microsoft|wsl)' /proc/sys/kernel/osrelease; then
+    is_wsl=1
+fi
 command -v "$PYTHON_BIN" >/dev/null 2>&1 || die "Python 3.11 or later was not found"
 command -v git >/dev/null 2>&1 || die "git is required for the pinned ReInkPy dependency"
 
@@ -329,7 +337,14 @@ case ":${PATH:-}:" in
         printf 'Use the Launcher path above or add that directory to PATH.\n' >&2
         ;;
 esac
-printf '\nConnect and power on the printer, then install an exact USB rule:\n'
-printf '  sudo %q/scripts/install-udev.sh\n' "$PROJECT_DIR"
-printf '\nReconnect the USB cable, then run the read-only diagnostics:\n'
-printf '  %q doctor\n' "$LAUNCHER"
+if ((is_wsl == 1)); then
+    printf '\nWSL installation detected. Use the Windows helper to attach the printer\n'
+    printf 'and grant temporary access; do not install a persistent udev rule.\n'
+    printf 'Read-only diagnostics inside an attached session:\n'
+    printf '  %q doctor\n' "$LAUNCHER"
+else
+    printf '\nConnect and power on the printer, then install an exact USB rule:\n'
+    printf '  sudo %q/scripts/install-udev.sh\n' "$PROJECT_DIR"
+    printf '\nReconnect the USB cable, then run the read-only diagnostics:\n'
+    printf '  %q doctor\n' "$LAUNCHER"
+fi

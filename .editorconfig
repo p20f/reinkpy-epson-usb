@@ -13,3 +13,6 @@ trim_trailing_whitespace = false
 
 [*.sh]
 indent_size = 4
+
+[*.{ps1,psm1,cmd}]
+end_of_line = crlf

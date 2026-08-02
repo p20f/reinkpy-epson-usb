@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "reinkpy-epson-usb"
-version = "0.1.0"
-description = "A safe, portable Linux launcher for ReInkPy and Epson USB printers"
+version = "0.2.0"
+description = "A safe Epson USB launcher for Linux and Windows through WSL2"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "AGPL-3.0-or-later"

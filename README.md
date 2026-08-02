@@ -1,8 +1,9 @@
 # reinkpy-epson-usb
 
-`reinkpy-epson-usb` is a portable Linux launcher for using
+`reinkpy-epson-usb` is a portable workflow for using
 [ReInkPy](https://codeberg.org/atufi/reinkpy) with Epson printers connected by
-USB. The desktop application is named **ReInkPy for Epson USB**, the command is
+USB. It runs directly on Linux and on Windows through WSL2 and `usbipd-win`.
+The desktop application is named **ReInkPy for Epson USB**, the command is
 `reinkpy-epson-usb`, and the Python package is `reinkpy_epson_usb`.
 
 The launcher discovers the USB product and printer interface automatically.
@@ -19,23 +20,74 @@ the project.
 
 ## Support status
 
-- Platform scope: regular Linux desktop sessions with udev, systemd-logind,
-  Python 3.11 or later, and libusb.
+- Linux scope: regular desktop sessions with udev, systemd-logind, Python 3.11
+  or later, and libusb.
+- Windows scope: Windows 11 with WSL2, Ubuntu 24.04 or Debian 12 or later, and
+  current `usbipd-win`. The printer is attached to WSL only for the maintenance
+  session and is returned to Windows when the helper exits.
 - Model scope: Epson USB printers whose exact model is present in the pinned
   ReInkPy model database. Run `reinkpy-epson-usb models` to inspect that list.
 - Hardware-verified profile: Epson ET-4800, USB ID `04b8:1185`, interface `1`.
 - Other listed models: database-supported by the pinned upstream code, but not
   hardware-tested by this project. A database entry is not a compatibility or
   safety guarantee for every firmware or regional variant.
-- Windows, macOS, non-systemd access management, containers, and headless-only
-  sessions are outside this launcher's supported setup.
+- The ET-4800 profile was hardware-tested on native Linux. The Windows/WSL
+  transport still requires a real-hardware confirmation before it can be
+  described as hardware-verified.
+- Native Windows USB access, macOS, Docker or Windows containers, and
+  headless-only sessions are outside this launcher's supported setup.
 
-The launcher does not alter USBGuard, user groups, CUPS, manual ACLs, or kernel
-modules. The application must not run as root. Administrative access is used
-only by the separate udev scripts, which install or remove exact product-ID
-rules.
+The Linux launcher does not alter USBGuard, user groups, CUPS, or kernel
+modules. The application must not run as root. On Linux, administrative access
+is used only by the separate udev scripts. On Windows, the helper requests
+elevation only when `usbipd-win` must bind the exact Epson device. Inside WSL,
+it grants the regular WSL user a temporary ACL on that one live USB node and
+restores the previous ACL when the application exits.
 
-## System requirements
+## Windows quick start
+
+The Windows workflow does not replace the Epson driver with WinUSB or use
+Zadig. It temporarily lends one selected Epson USB device to WSL2. While it is
+attached, Windows cannot print to or scan from that device; after detachment,
+the normal Windows driver can use it again.
+
+The one-time usbipd sharing registration is persistent and the standard
+usbipd-win firewall rule covers local subnets. For occasional maintenance,
+remove the exact sharing entry afterward with the documented `Unbind` action.
+
+Install WSL2 with Ubuntu, complete Ubuntu's first-run user setup, and update
+WSL:
+
+```powershell
+wsl --install -d Ubuntu-24.04
+wsl --update
+```
+
+Open Ubuntu once and create its Linux username and password before continuing.
+
+Install the official `usbipd-win` package:
+
+```powershell
+winget install usbipd
+```
+
+Download or clone this repository, then double-click:
+
+```text
+windows\Run-ReInkPy.cmd
+```
+
+The helper identifies only devices whose live Windows instance ID contains
+Epson vendor ID `04b8`. If more than one Epson is connected, it requires an
+explicit selection. On the first run it installs the documented Ubuntu
+packages when missing, installs the application for the WSL user, attaches
+that exact device, opens the terminal UI, and detaches the device in a
+`finally` cleanup path. Later runs reuse the isolated installation.
+
+See [windows/README.md](windows/README.md) for prerequisites, command-line
+options, cleanup, and troubleshooting.
+
+## Linux system requirements
 
 Install the normal packages for your distribution. The application installer
 does not install system packages.
@@ -58,7 +110,7 @@ Fedora:
 sudo dnf install python3 python3-pip git libusb1 systemd-udev util-linux
 ```
 
-## Install the application
+## Install directly on Linux
 
 Download or clone this repository, enter its directory, and run the user-space
 installer without `sudo`:
@@ -81,7 +133,7 @@ The installer:
 XDG base-directory variables are honored where applicable. Ensure
 `~/.local/bin` is on your `PATH` when using the command directly.
 
-## Authorize connected printer products
+## Authorize connected printer products on Linux
 
 This repository deliberately does not ship a vendor-wide udev rule. A rule
 matching every `04b8` device would grant raw USB access to Epson devices that
@@ -204,9 +256,19 @@ The new user-space installation is checked before it becomes active. Re-run
 the udev installer only when authorizing a new product ID or when its documented
 rule format changes.
 
+On Windows, update the repository checkout and then run:
+
+```powershell
+.\windows\Run-ReInkPy.cmd -Action Update
+```
+
+This refreshes the isolated WSL installation, tests the selected Epson USB
+connection, and returns the printer to Windows.
+
 ## Uninstall
 
-Remove the user-space application without `sudo`:
+On a direct Linux installation, remove the user-space application without
+`sudo`:
 
 ```bash
 ./uninstall.sh
@@ -240,6 +302,16 @@ unrelated file. A deliberately selected project filename with different
 contents is removed only when the administrator also passes `--force` after
 inspecting it.
 
+On Windows, `usbipd-win` sharing is persistent even though attachment to WSL
+is temporary. To detach the selected printer and remove only its verified
+sharing entry, run:
+
+```powershell
+.\windows\Run-ReInkPy.cmd -Action Unbind
+```
+
+See [windows/README.md](windows/README.md) for Windows cleanup details.
+
 ## Troubleshooting and safety
 
 Start with:
@@ -252,6 +324,7 @@ Then consult:
 
 - [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)
 - [docs/SAFETY.md](docs/SAFETY.md)
+- [windows/README.md](windows/README.md) for Windows and WSL2
 
 ## Upstream dependency and license
 

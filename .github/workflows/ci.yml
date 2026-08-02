@@ -32,9 +32,10 @@ jobs:
           test -x scripts/install-udev.sh
           test -x scripts/uninstall-udev.sh
           test -x scripts/remove-legacy-user-installation.sh
-          bash -n install.sh uninstall.sh scripts/install-udev.sh scripts/uninstall-udev.sh scripts/remove-legacy-user-installation.sh
+          test -x scripts/run-wsl.sh
+          bash -n install.sh uninstall.sh scripts/install-udev.sh scripts/uninstall-udev.sh scripts/remove-legacy-user-installation.sh scripts/run-wsl.sh
       - name: ShellCheck
-        run: shellcheck install.sh uninstall.sh scripts/install-udev.sh scripts/uninstall-udev.sh scripts/remove-legacy-user-installation.sh
+        run: shellcheck install.sh uninstall.sh scripts/install-udev.sh scripts/uninstall-udev.sh scripts/remove-legacy-user-installation.sh scripts/run-wsl.sh
       - name: Verify udev rule
         run: |
           scripts/install-udev.sh --dry-run --product-id 1185 > "$RUNNER_TEMP/reinkpy.rules"
@@ -100,3 +101,32 @@ jobs:
           test ! -e "$XDG_DATA_HOME/reinkpy-epson-usb"
           test ! -e "$XDG_CONFIG_HOME/reinkpy-epson-usb"
           test ! -e "$XDG_STATE_HOME/reinkpy-epson-usb"
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - name: Parse and test with Windows PowerShell 5.1
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem windows -File | Where-Object Extension -In '.ps1', '.psm1'
+          foreach ($file in $files) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref] $tokens, [ref] $errors) | Out-Null
+            if ($errors.Count) { throw "$($file.Name): $($errors -join '; ')" }
+          }
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\windows\Run-Tests.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Parse and test with PowerShell 7
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem windows -File | Where-Object Extension -In '.ps1', '.psm1'
+          foreach ($file in $files) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref] $tokens, [ref] $errors) | Out-Null
+            if ($errors.Count) { throw "$($file.Name): $($errors -join '; ')" }
+          }
+          & pwsh -NoProfile -ExecutionPolicy Bypass -File tests\windows\Run-Tests.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

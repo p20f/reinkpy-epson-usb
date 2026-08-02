@@ -1,9 +1,9 @@
 reinkpy-epson-usb
 =================
 
-This repository contains an independent Linux launcher and installer for
-ReInkPy. The desktop application is named "ReInkPy for Epson USB". The project
-does not vendor the ReInkPy source code.
+This repository contains an independent Linux launcher and a Windows workflow
+that runs the launcher inside WSL2. The desktop application is named "ReInkPy
+for Epson USB". The project does not vendor the ReInkPy source code.
 
 Runtime dependency
 ------------------
@@ -19,6 +19,21 @@ The full commit hash identifies the exact upstream revision used by this
 project. Model names exposed by the `models` command come from that revision's
 database. Their presence in the database does not mean this launcher has
 hardware-tested them.
+
+Windows interoperability
+------------------------
+
+The optional Windows workflow interoperates with usbipd-win, which is not
+copied, bundled, or modified by this project.
+
+usbipd-win
+Copyright (C) Frans van Dorsselaer and usbipd-win contributors
+Source: https://github.com/dorssel/usbipd-win
+License: GNU General Public License v3.0 only
+
+usbipd-win temporarily attaches one explicitly selected USB device to WSL2.
+This project validates the live device as Epson vendor `04b8` before asking
+usbipd-win to bind or attach it.
 
 The Epson ET-4800, USB ID 04b8:1185, interface 1, is the only bundled profile
 that this project currently identifies as hardware-verified. Other Epson USB
